@@ -64,6 +64,35 @@ serve(async (req) => {
       retried.push(o.id)
     }
 
+    // 0b. Livraison : suivi DHL des commandes expédiées (quota gratuit DHL ~250 appels/jour → toutes les 3 h)
+    const delivered: string[] = []
+    const dhlKey = Deno.env.get('DHL_API_KEY')
+    const now = new Date()
+    const force = body?.check_delivery === true
+    if (dhlKey && (force || (now.getUTCHours() % 3 === 0 && now.getUTCMinutes() < 30))) {
+      const { data: inTransit } = await supabase
+        .from('orders')
+        .select('id, tracking_number')
+        .eq('status', 'shipped')
+        .not('tracking_number', 'is', null)
+      for (const o of inTransit ?? []) {
+        try {
+          const r = await fetch(`https://api-eu.dhl.com/track/shipments?trackingNumber=${encodeURIComponent(o.tracking_number)}`, {
+            headers: { 'DHL-API-Key': dhlKey },
+          })
+          if (!r.ok) { delivered.push(`erreur DHL ${r.status} pour ${o.tracking_number}`); continue }
+          const j = await r.json()
+          const code = String(j?.shipments?.[0]?.status?.statusCode ?? '').toLowerCase()
+          if (code === 'delivered') {
+            await supabase.from('orders').update({ status: 'delivered', updated_at: now.toISOString() }).eq('id', o.id)
+            delivered.push(o.id)
+          }
+        } catch (e) {
+          delivered.push(`exception DHL ${o.tracking_number}: ${(e as Error).message}`)
+        }
+      }
+    }
+
     // 1. Trouver toutes les commandes envoyées à GS mais pas encore expédiées
     const { data: pendingOrders, error } = await supabase
       .from('orders')
@@ -73,7 +102,7 @@ serve(async (req) => {
 
     if (error) throw new Error(`Lecture commandes: ${error.message}`)
     if (!pendingOrders?.length) {
-      return new Response(JSON.stringify({ ok: true, checked: 0, shipped: 0, retried }), {
+      return new Response(JSON.stringify({ ok: true, checked: 0, shipped: 0, retried, delivered, dhl: !!dhlKey }), {
         headers: { ...CORS, 'Content-Type': 'application/json' },
       })
     }
@@ -153,6 +182,8 @@ serve(async (req) => {
         shipped: shippedCount,
         gs_statuses: statuses,
         retried,
+        delivered,
+        dhl: !!dhlKey,
         errors,
       }),
       { headers: { ...CORS, 'Content-Type': 'application/json' } },
