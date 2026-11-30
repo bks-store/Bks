@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-const BF_END = new Date('2026-11-30T00:00:00')
+import { BF_END } from './BlackFridayPopup'
 
 // Barre Black Friday — visible jusqu'au 29 nov., ouvre le popup au clic
 export function BlackFridayBar() {

@@ -4,11 +4,14 @@ import { Link } from 'react-router-dom'
 
 const COOKIE_KEY = 'bks_bf_popup_v1'
 const DELAY_MS   = 3000
+// Même échéance que le code BFBKS (expires_at 29/11 23:59 Paris)
+export const BF_END = new Date('2026-11-30T00:00:00+01:00')
 
 export default function BlackFridayPopup() {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
+    if (new Date() >= BF_END) return
     try {
       if (localStorage.getItem(COOKIE_KEY)) return
     } catch {}
@@ -27,7 +30,7 @@ export default function BlackFridayPopup() {
     try { localStorage.setItem(COOKIE_KEY, '1') } catch {}
   }
 
-  if (!visible) return null
+  if (!visible || new Date() >= BF_END) return null
 
   return (
     <>
