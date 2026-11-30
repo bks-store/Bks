@@ -9,8 +9,8 @@ import { useProducts } from '../context/ProductsContext'
 import { productsForRubrique } from '../lib/content'
 import SmartImage from '../components/SmartImage'
 import SEOHead from '../components/SEOHead'
+import { sizeGroup, KIDS_GROUP } from '../lib/sizes'
 
-const SIZES_ALL = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46']
 const PRICE_RANGE_MINS = [0, 100, 150, 200]
 const PRICE_RANGE_MAXES = [100, 150, 200, 9999]
 
@@ -111,13 +111,21 @@ export default function CataloguePage() {
 
   const BRANDS = [...new Set(allProducts.map(p => p.brand))].sort()
 
+  // Boutons de pointure : une par pointure entière réellement disponible (demi et tiers inclus), enfant regroupé
+  const SIZE_GROUPS = useMemo(() => {
+    const groups = new Set<string>()
+    for (const p of allProducts) for (const s of p.sizes) if (s.available) groups.add(sizeGroup(s.size))
+    const adult = [...groups].filter(g => g !== KIDS_GROUP).sort((a, b) => Number(a) - Number(b))
+    return groups.has(KIDS_GROUP) ? [KIDS_GROUP, ...adult] : adult
+  }, [allProducts])
+
   const filtered = useMemo(() => {
     let products = rubrique ? productsForRubrique(rubrique, allProducts) : [...allProducts]
     if (category) products = products.filter(p => p.category === category)
     if (isNew) products = products.filter(p => p.isNew)
     if (query) products = products.filter(p => `${p.brand} ${p.name}`.toLowerCase().includes(query))
     if (selectedBrands.length) products = products.filter(p => selectedBrands.includes(p.brand))
-    if (selectedSizes.length) products = products.filter(p => p.sizes.some(s => selectedSizes.includes(s.size) && s.available))
+    if (selectedSizes.length) products = products.filter(p => p.sizes.some(s => s.available && selectedSizes.includes(sizeGroup(s.size))))
     if (selectedPrice !== null) {
       products = products.filter(p => p.price >= PRICE_RANGE_MINS[selectedPrice] && p.price < PRICE_RANGE_MAXES[selectedPrice])
     }
@@ -200,7 +208,7 @@ export default function CataloguePage() {
               Votre taille
             </span>
             <div style={{display:'flex', flexWrap:'wrap', gap:'0.4rem'}}>
-              {SIZES_ALL.map(size => (
+              {SIZE_GROUPS.map(size => (
                 <button
                   key={size}
                   onClick={() => toggleSize(size)}
@@ -218,7 +226,7 @@ export default function CataloguePage() {
                     lineHeight: 1,
                   }}
                 >
-                  {size}
+                  {size === KIDS_GROUP ? 'Enfant' : size}
                 </button>
               ))}
             </div>

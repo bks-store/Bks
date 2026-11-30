@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { supabase, isConfigured } from '../lib/supabase'
 import { PRODUCTS, type Product } from '../data/products'
 import type { ProductWithSizes } from '../types/database'
+import { bySize } from '../lib/sizes'
 
 // Convert a Supabase row (with embedded sizes) to the local Product shape
 function toProduct(db: ProductWithSizes): Product {
@@ -14,7 +15,7 @@ function toProduct(db: ProductWithSizes): Product {
     originalPrice: db.price_original ?? undefined,
     category: db.category,
     subcategory: db.subcategory ?? '',
-    sizes: (db.product_sizes ?? []).map(s => ({ size: s.size, available: s.available })),
+    sizes: (db.product_sizes ?? []).map(s => ({ size: s.size, available: s.available })).sort((a, b) => bySize(a.size, b.size)),
     images: db.images,
     description: db.description ?? '',
     isNew: db.is_new,
@@ -36,7 +37,7 @@ const Ctx = createContext<ProductsCtx>({
   reload: async () => {},
 })
 
-const CACHE_KEY = 'bks_products_v2'
+const CACHE_KEY = 'bks_products_v3'
 const CACHE_MAX_AGE = 6 * 60 * 60 * 1000
 
 function readCache(): Product[] | null {
