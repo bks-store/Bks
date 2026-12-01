@@ -117,10 +117,19 @@ export default function AdminDashboard() {
       const endPrevMonth   = new Date(selMonth.getFullYear(), selMonth.getMonth(), 0, 23, 59, 59).toISOString()
       const startToday    = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).toISOString()
 
-      const [ordersRes, productsRes, visitsRes] = await Promise.all([
+      // Comptages côté serveur : un select de lignes plafonne à 1000 (max_rows Supabase)
+      const countViews = (from: string, to?: string) => {
+        let q = supabase.from('page_views').select('*', { count: 'exact', head: true }).gte('visited_at', from)
+        if (to) q = q.lt('visited_at', to)
+        return q
+      }
+      const startNextMonth = new Date(selMonth.getFullYear(), selMonth.getMonth() + 1, 1).toISOString()
+      const [ordersRes, productsRes, vMonthRes, vPrevRes, vTodayRes] = await Promise.all([
         supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('products').select('id, is_published, last_sync_at').order('last_sync_at', { ascending: false }).limit(500),
-        supabase.from('page_views').select('visited_at').gte('visited_at', startPrevMonth).lte('visited_at', endMonth),
+        countViews(startMonth, startNextMonth),
+        countViews(startPrevMonth, startMonth),
+        countViews(startToday),
       ])
 
       const allOrders: DbOrder[] = ordersRes.data ?? []
@@ -155,10 +164,9 @@ export default function AdminDashboard() {
 
       const lastSync = allProducts.find(p => p.last_sync_at)?.last_sync_at ?? null
 
-      const allViews = (visitsRes.data ?? []) as { visited_at: string }[]
-      const visitsToday    = isCurrentMonth ? allViews.filter(v => v.visited_at >= startToday).length : 0
-      const visitsMonth    = allViews.filter(v => v.visited_at >= startMonth && v.visited_at <= endMonth).length
-      const visitsPrevMonth = allViews.filter(v => v.visited_at >= startPrevMonth && v.visited_at < startMonth).length
+      const visitsToday     = isCurrentMonth ? vTodayRes.count ?? 0 : 0
+      const visitsMonth     = vMonthRes.count ?? 0
+      const visitsPrevMonth = vPrevRes.count ?? 0
 
       setStats({
         caMonth, caPrevMonth, caToday,
