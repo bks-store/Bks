@@ -7,7 +7,7 @@ import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
 import ProductCard from '../components/ProductCard'
 import SmartImage from '../components/SmartImage'
-import { productImage, cutoutImage } from '../config/images'
+import { productImage, cutoutImage, cutoutFallback } from '../config/images'
 import { useCurrency } from '../context/CurrencyContext'
 import { useTranslation } from '../i18n/useTranslation'
 import { useTilt } from '../hooks/useTilt'
@@ -206,6 +206,10 @@ export default function ProductPage() {
                   >
                     <img
                       src={cutoutImage(img, 200)}
+                      onError={e => {
+                        const f = cutoutFallback(e.currentTarget.src, 200)
+                        if (f) e.currentTarget.src = f
+                      }}
                       alt=""
                       style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center', mixBlendMode: 'multiply' }}
                     />

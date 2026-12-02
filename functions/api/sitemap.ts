@@ -1,5 +1,9 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createClient } from '@supabase/supabase-js'
+
+interface Env {
+  VITE_SUPABASE_URL?: string
+  VITE_SUPABASE_ANON_KEY?: string
+}
 
 const SITE = 'https://www.bks-store.com'
 
@@ -13,10 +17,11 @@ const STATIC_URLS = [
   { loc: '/cgv', priority: '0.4', changefreq: 'yearly' },
 ]
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
+export const onRequest: PagesFunction<Env> = async (context) => {
+  const { env } = context
   const supabase = createClient(
-    process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '',
-    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? '',
+    env.VITE_SUPABASE_URL ?? '',
+    env.VITE_SUPABASE_ANON_KEY ?? '',
   )
 
   const { data: products } = await supabase
@@ -36,9 +41,9 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
     <lastmod>${now}</lastmod>
   </url>`).join('')
 
-  const productEntries = (products ?? [])
-    .filter((p: any) => p.slug) // exclure les produits sans slug (URL UUID rejetée)
-    .map((p: any) => {
+  const productEntries = ((products ?? []) as { slug: string | null; updated_at: string | null }[])
+    .filter(p => p.slug)
+    .map(p => {
       const lastmod = p.updated_at ? p.updated_at.split('T')[0] : now
       return `
   <url>
@@ -55,7 +60,11 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
   ${productEntries}
 </urlset>`
 
-  res.setHeader('Content-Type', 'application/xml; charset=utf-8')
-  res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate')
-  res.status(200).send(xml)
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 's-maxage=3600, stale-while-revalidate',
+    },
+  })
 }

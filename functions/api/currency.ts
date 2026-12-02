@@ -1,6 +1,8 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+interface Env {
+  VITE_SUPABASE_URL?: string
+  VITE_SUPABASE_ANON_KEY?: string
+}
 
-// Country code → currency (tout ce qui n'est pas listé → EUR)
 const COUNTRY_TO_CURRENCY: Record<string, string> = {
   GB: 'GBP',
   CH: 'CHF',
@@ -15,9 +17,9 @@ const FALLBACK_RATES: Record<string, number> = {
   CAD: 1.47,
 }
 
-// Cache module-level (partagé entre les requêtes sur la même instance Vercel)
+// Cache module-level (partagé entre requêtes sur la même instance)
 let ratesCache: { rates: Record<string, number>; fetchedAt: number } | null = null
-const CACHE_TTL = 6 * 3600 * 1000 // 6h
+const CACHE_TTL = 6 * 3600 * 1000
 
 async function getLatestRates(): Promise<Record<string, number>> {
   if (ratesCache && Date.now() - ratesCache.fetchedAt < CACHE_TTL) {
@@ -29,26 +31,32 @@ async function getLatestRates(): Promise<Record<string, number>> {
       { signal: AbortSignal.timeout(3000) },
     )
     if (!r.ok) throw new Error('frankfurter error')
-    const data = await r.json()
-    ratesCache = { rates: data.rates as Record<string, number>, fetchedAt: Date.now() }
+    const data = await r.json() as { rates: Record<string, number> }
+    ratesCache = { rates: data.rates, fetchedAt: Date.now() }
     return ratesCache.rates
   } catch {
     return FALLBACK_RATES
   }
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Bots (Googlebot, etc.) → EUR pour correspondre aux prix du feed Merchant Center
-  const ua = (req.headers['user-agent'] ?? '').toLowerCase()
+export const onRequest: PagesFunction<Env> = async (context) => {
+  const { request } = context
+  const ua = (request.headers.get('user-agent') ?? '').toLowerCase()
   const isBot = /googlebot|adsbot|bingbot|crawler|spider|prerender|headlesschrome/i.test(ua)
 
-  const rawCountry = req.headers['x-vercel-ip-country'] as string | undefined
-  const countryCode = isBot ? 'FR' : (rawCountry?.toUpperCase() ?? 'FR')
+  // Cloudflare injecte le pays dans cf.country
+  const cfCountry = (context.request as any).cf?.country as string | undefined
+  const countryCode = isBot ? 'FR' : (cfCountry?.toUpperCase() ?? 'FR')
 
   const currency = COUNTRY_TO_CURRENCY[countryCode] ?? 'EUR'
   const rates = await getLatestRates()
   const rate = currency === 'EUR' ? 1 : (rates[currency] ?? FALLBACK_RATES[currency] ?? 1)
 
-  res.setHeader('Cache-Control', 'private, max-age=0, no-store')
-  res.status(200).json({ currency, rate, countryCode, rates })
+  return new Response(JSON.stringify({ currency, rate, countryCode, rates }), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'private, max-age=0, no-store',
+    },
+  })
 }

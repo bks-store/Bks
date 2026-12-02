@@ -1,4 +1,3 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createClient } from '@supabase/supabase-js'
 
 const SITE = 'https://www.bks-store.com'
@@ -18,11 +17,13 @@ function guessGender(name: string, tags: string[]): string | null {
   return null
 }
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
-  const supabase = createClient(
-    process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '',
-    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? '',
-  )
+interface Env {
+  VITE_SUPABASE_URL?: string
+  VITE_SUPABASE_ANON_KEY?: string
+}
+
+export const onRequest: PagesFunction<Env> = async ({ env }) => {
+  const supabase = createClient(env.VITE_SUPABASE_URL ?? '', env.VITE_SUPABASE_ANON_KEY ?? '')
 
   const { data: products } = await supabase
     .from('products')
@@ -125,9 +126,13 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
   </channel>
 </rss>`
 
-  res.setHeader('Content-Type', 'application/xml; charset=utf-8')
-  res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate')
-  res.status(200).send(xml)
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 's-maxage=3600, stale-while-revalidate',
+    },
+  })
 }
 
 interface ItemParams {

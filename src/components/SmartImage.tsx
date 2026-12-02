@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type CSSProperties } from 'react'
-import { IMAGES } from '../config/images'
+import { IMAGES, resizedImage, cutoutFallback } from '../config/images'
 
 // ── Semaphore: max 8 concurrent image loads ──────────────────────────────────
 const MAX_CONCURRENT = 8
@@ -42,9 +42,7 @@ function getIO() {
 }
 
 function optimizeUrl(src: string, width: number): string {
-  if (!src.includes('supabase.co/storage')) return src
-  const sep = src.includes('?') ? '&' : '?'
-  return `${src}${sep}width=${width}&quality=75&format=webp`
+  return resizedImage(src, width)
 }
 
 // Cache-buster pour forcer un vrai rechargement réseau sur les retries
@@ -68,7 +66,11 @@ interface Props {
 
 export default function SmartImage({ src, alt, className = '', loading = 'lazy', fetchpriority, style, imgWidth = 600 }: Props) {
   const isPriority = loading === 'eager' || fetchpriority === 'high'
-  const optimized = src ? optimizeUrl(src, imgWidth) : src
+  // Photo détourée absente → photo d'origine
+  const [fallbackFor, setFallbackFor] = useState<string | null>(null)
+  const effective = src && fallbackFor === src ? cutoutFallback(src, imgWidth) ?? src : src
+  const optimized = effective ? optimizeUrl(effective, imgWidth) : effective
+  const canFallback = !!src && fallbackFor !== src && cutoutFallback(src, imgWidth) !== null
   const [activeSrc, setActiveSrc] = useState<string | undefined>(isPriority ? optimized : undefined)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -162,7 +164,10 @@ export default function SmartImage({ src, alt, className = '', loading = 'lazy',
             retryCount.current = 0
             setLoaded(true)
           }}
-          onError={() => scheduleRetry(optimized!)}
+          onError={() => {
+            if (canFallback) { clearTimers(); releaseSlot(); setFallbackFor(src!); return }
+            scheduleRetry(optimized!)
+          }}
         />
       </>
     )

@@ -45,20 +45,34 @@ export const IMAGES = {
   } as Record<string, string>,
 }
 
-function optimizeUrl(url: string, width = 600): string {
-  if (url.includes('supabase.co/storage')) {
-    return `/api/img?url=${encodeURIComponent(url)}&w=${width}`
-  }
-  return url
+const OBJ = '/storage/v1/object/public/product-images/'
+const RENDER = '/storage/v1/render/image/public/product-images/'
+const CUT = `${OBJ}cut/`
+
+// Photo d'origine redimensionnée par Supabase (pas de calcul côté hébergeur)
+export function resizedImage(url: string, width = 600): string {
+  if (!url.includes(OBJ) || url.includes(CUT)) return url
+  return `${url.split('?')[0].replace(OBJ, RENDER)}?width=${width}&quality=80`
 }
 
-// Same proxy, with the black studio background made transparent server-side
+function optimizeUrl(url: string, width = 600): string {
+  return resizedImage(url, width)
+}
+
+// Version détourée, générée une fois par scripts/cutout-images.mjs (largeurs 600 et 1000)
 export function cutoutImage(url: string | undefined, width = 600): string | undefined {
   if (!url) return undefined
-  if (url.includes('supabase.co/storage')) {
-    return `/api/img?url=${encodeURIComponent(url)}&w=${width}&bg=cut`
-  }
-  return url
+  if (!url.includes(OBJ) || url.includes(CUT)) return url
+  const [origin, path] = url.split('?')[0].split(OBJ)
+  return `${origin}${CUT}${width > 600 ? 1000 : 600}/${path}.webp`
+}
+
+// Si la version détourée n'existe pas encore (nouveau produit), retour à la photo d'origine
+export function cutoutFallback(url: string, width = 600): string | null {
+  if (!url.includes(CUT)) return null
+  const [origin, rest] = url.split('?')[0].split(CUT)
+  const path = rest.replace(/^\d+\//, '').replace(/\.webp$/, '')
+  return resizedImage(`${origin}${OBJ}${path}`, width)
 }
 
 export function productImage(product: Pick<Product, 'id' | 'images'>, width = 600): string | undefined {
