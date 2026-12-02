@@ -1,0 +1,23 @@
+{
+  "name": "bks",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "vars": {
+    "VITE_SUPABASE_URL": "https://kfkaejnkwcmyqeynlvme.supabase.co",
+    "VITE_SUPABASE_ANON_KEY": "sb_publishable_LgbGzPNQxpo0QhF4EQr0og_Tk7j7AVT"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
