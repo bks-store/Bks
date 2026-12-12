@@ -70,11 +70,12 @@ function StoreFront() {
   }, [pathname, search])
   useEffect(() => {
     if (pathname.startsWith('/admin')) return
-    // Une seule visite par navigateur par jour
-    const today = new Date().toISOString().split('T')[0]
-    const key = `pv:${today}`
-    if (localStorage.getItem(key)) return
-    localStorage.setItem(key, '1')
+    if (navigator.webdriver || /bot|crawl|spider|slurp|google|bing|yandex|baidu|facebookexternalhit|meta-externalagent|lighthouse|headless|preview|inspect/i.test(navigator.userAgent)) return
+    // Une vue = une entrée sur le site (l'onglet garde la marque tant qu'il reste ouvert)
+    try {
+      if (sessionStorage.getItem('pv')) return
+      sessionStorage.setItem('pv', '1')
+    } catch { return }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(supabase as any).from('page_views').insert({ path: pathname }).then(() => {})
   }, [pathname])
