@@ -115,20 +115,60 @@ serve(async (req) => {
       }
     }
 
-    // Dédupliquer par (product_id, size) pour éviter la contrainte unique
-    const sizesSeen = new Set<string>()
+    // Une ligne par taille GS et par (produit, pointure) : les deux sont uniques en base
+    const gsIdsSeen = new Set<number>()
+    const keysSeen = new Set<string>()
     const dedupedSizes = sizesPayload.filter(s => {
       const key = `${s.product_id}:${s.size}`
-      if (sizesSeen.has(key)) return false
-      sizesSeen.add(key)
+      const gsId = s.gs_size_id as number
+      if (gsIdsSeen.has(gsId) || keysSeen.has(key)) return false
+      gsIdsSeen.add(gsId)
+      keysSeen.add(key)
       return true
     })
 
-    const { error: sizeErr } = await supabase
-      .from('product_sizes')
-      .upsert(dedupedSizes, { onConflict: 'product_id,size', ignoreDuplicates: false })
+    type SizeRow = { id: string; product_id: string; size: string; gs_size_id: number | null; stock_qty: number }
+    const existingSizes: SizeRow[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from('product_sizes')
+        .select('id, product_id, size, gs_size_id, stock_qty')
+        .order('id')
+        .range(from, from + 999)
+      if (error) throw new Error(`Lecture tailles: ${error.message}`)
+      existingSizes.push(...(data ?? []))
+      if (!data || data.length < 1000) break
+    }
 
-    if (sizeErr) throw new Error(`Upsert tailles: ${sizeErr.message}`)
+    // GS peut renommer une pointure ou changer son identifiant : l'ancienne ligne qui occupe
+    // la même (produit, pointure) sous un autre identifiant laisse la place
+    const wantedGsId = new Map(dedupedSizes.map(s => [`${s.product_id}:${s.size}`, s.gs_size_id as number]))
+    const conflicting = existingSizes
+      .filter(r => { const g = wantedGsId.get(`${r.product_id}:${r.size}`); return g !== undefined && g !== r.gs_size_id })
+      .map(r => r.id)
+    for (let i = 0; i < conflicting.length; i += 200) {
+      const { error } = await supabase.from('product_sizes').delete().in('id', conflicting.slice(i, i + 200))
+      if (error) throw new Error(`Nettoyage tailles: ${error.message}`)
+    }
+
+    for (let i = 0; i < dedupedSizes.length; i += 500) {
+      const { error: sizeErr } = await supabase
+        .from('product_sizes')
+        .upsert(dedupedSizes.slice(i, i + 500), { onConflict: 'gs_size_id', ignoreDuplicates: false })
+      if (sizeErr) throw new Error(`Upsert tailles: ${sizeErr.message}`)
+    }
+
+    // Tailles que GS ne propose plus : stock à zéro pour ne jamais vendre sans stock fournisseur
+    const syncedProductIds = new Set(Object.values(skuToId))
+    const removedConflicts = new Set(conflicting)
+    const staleSizes = existingSizes
+      .filter(r => r.gs_size_id !== null && r.stock_qty > 0 && syncedProductIds.has(r.product_id)
+        && !gsIdsSeen.has(r.gs_size_id) && !removedConflicts.has(r.id))
+      .map(r => r.id)
+    for (let i = 0; i < staleSizes.length; i += 200) {
+      const { error } = await supabase.from('product_sizes').update({ stock_qty: 0 }).in('id', staleSizes.slice(i, i + 200))
+      if (error) throw new Error(`Tailles épuisées: ${error.message}`)
+    }
 
     // 5. Télécharger les images GS → Supabase Storage
     // On interroge directement la DB pour trouver TOUS les produits avec URLs GS ou sans image
@@ -242,7 +282,9 @@ serve(async (req) => {
         ok: true,
         products_synced: catalog.length,
         products_deleted: toDelete.length,
-        sizes_synced: sizesPayload.length,
+        sizes_synced: dedupedSizes.length,
+        sizes_replaced: conflicting.length,
+        sizes_sold_out: staleSizes.length,
         images_cached: imagesDownloaded,
         images_pending: Math.max(0, totalNeedsImg - imagesDownloaded),
         prices_normalized: toRound.length,

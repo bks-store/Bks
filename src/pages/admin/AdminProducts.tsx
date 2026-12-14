@@ -180,15 +180,15 @@ const thumb = (url: string | undefined) => {
             </p>
           </div>
         </div>
-        <div style={{display:'flex', alignItems:'center', gap:'0.75rem', flexShrink:0}}>
+        <div style={{display:'flex', alignItems:'center', flexWrap:'wrap', justifyContent:'flex-end', gap:'0.75rem', minWidth:0, maxWidth:'100%'}}>
           {syncResult && (
             <div style={{
-              display:'flex', alignItems:'center', gap:'0.4rem',
-              fontSize:'0.8125rem', fontWeight:500,
+              display:'flex', alignItems:'flex-start', gap:'0.4rem', minWidth:0,
+              fontSize:'0.8125rem', fontWeight:500, overflowWrap:'anywhere',
               color: syncResult.ok ? '#3D7A43' : '#A6412C',
             }}>
-              {syncResult.ok ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-              {syncResult.msg}
+              {syncResult.ok ? <CheckCircle2 size={15} style={{flexShrink:0, marginTop:2}} /> : <AlertCircle size={15} style={{flexShrink:0, marginTop:2}} />}
+              <span style={{minWidth:0}}>{syncResult.msg}</span>
             </div>
           )}
           <button
