@@ -5,6 +5,8 @@ import { supabase, isConfigured } from '../../lib/supabase'
 import { useTranslation } from '../../i18n/useTranslation'
 import type { DbProduct } from '../../types/database'
 import { PRODUCTS } from '../../data/products'
+import { cutoutImage } from '../../config/images'
+import SmartImage from '../../components/SmartImage'
 
 // Conversion données locales -> DbProduct pour la démo
 const DEMO_PRODUCTS: DbProduct[] = PRODUCTS.map(p => ({
@@ -110,14 +112,6 @@ export default function AdminProducts() {
       p.id === product.id ? { ...p, is_published: !p.is_published } : p
     ))
     setToggling(null)
-  }
-
-const thumb = (url: string | undefined) => {
-    if (!url) return url
-    if (url.includes('supabase.co/storage')) {
-      return `/api/img?url=${encodeURIComponent(url)}&w=120`
-    }
-    return url
   }
 
   const brands = [...new Set(products.map(p => p.brand))].sort()
@@ -280,18 +274,15 @@ const thumb = (url: string | undefined) => {
                 >
                   {/* Product image */}
                   <div style={{
-                    width:68, height:68, flexShrink:0, borderRadius:8,
+                    position:'relative', width:68, height:68, flexShrink:0, borderRadius:8,
                     overflow:'hidden', background:'var(--surface)',
                     border:'1px solid var(--line)',
                   }}>
                     {imgSrc ? (
-                      <img
-                        src={thumb(imgSrc)}
+                      <SmartImage
+                        src={cutoutImage(imgSrc)}
                         alt={product.name}
-                        loading="lazy"
-                        decoding="async"
                         style={{width:'100%', height:'100%', objectFit:'cover'}}
-                        onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
                       />
                     ) : (
                       <div style={{width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center'}}>
