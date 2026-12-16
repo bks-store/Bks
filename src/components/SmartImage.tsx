@@ -1,4 +1,4 @@
-import { useState, useEffect, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { IMAGES, resizedImage, cutoutFallback } from '../config/images'
 
 const MAX_RETRIES = 2
@@ -20,17 +20,13 @@ export default function SmartImage({ src, alt, className = '', loading = 'lazy',
   const effective = src && fallbackFor === src ? cutoutFallback(src, imgWidth) ?? src : src
   const optimized = effective ? resizedImage(effective, imgWidth) : undefined
   const canFallback = !!src && fallbackFor !== src && cutoutFallback(src, imgWidth) !== null
-  const [attempt, setAttempt] = useState(0)
-  const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
+  // États rattachés à l'adresse de la photo : une remise à zéro dans un effet passerait après
+  // le onLoad d'une photo en cache et la laisserait invisible
+  const [retry, setRetry] = useState<{ src?: string; n: number }>({ n: 0 })
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
+  const attempt = retry.src === optimized ? retry.n : 0
 
-  useEffect(() => {
-    setAttempt(0)
-    setLoaded(false)
-    setFailed(false)
-  }, [optimized])
-
-  if (!optimized || failed) {
+  if (!optimized || attempt > MAX_RETRIES) {
     return (
       <div className={`img-fallback ${className}`} role="img" aria-label={alt} style={style}>
         <img src={IMAGES.logo.onDark} alt="" aria-hidden="true" />
@@ -40,6 +36,7 @@ export default function SmartImage({ src, alt, className = '', loading = 'lazy',
 
   // Nouvel essai seulement après une vraie erreur, jamais parce que le réseau est lent
   const url = attempt === 0 ? optimized : `${optimized}${optimized.includes('?') ? '&' : '?'}_r=${attempt}`
+  const loaded = loadedUrl === url
 
   return (
     <>
@@ -54,11 +51,10 @@ export default function SmartImage({ src, alt, className = '', loading = 'lazy',
         decoding="async"
         fetchPriority={isPriority ? 'high' : 'auto'}
         style={loaded ? style : { ...style, opacity: 0 }}
-        onLoad={() => setLoaded(true)}
+        onLoad={() => setLoadedUrl(url)}
         onError={() => {
           if (canFallback) { setFallbackFor(src!); return }
-          if (attempt < MAX_RETRIES) setTimeout(() => setAttempt(a => a + 1), 1500 * (attempt + 1))
-          else setFailed(true)
+          setTimeout(() => setRetry({ src: optimized, n: attempt + 1 }), attempt < MAX_RETRIES ? 1500 * (attempt + 1) : 0)
         }}
       />
     </>
